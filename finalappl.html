@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generador de Capítulos de Autobiografía</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/docx@7.8.2/build/index.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .animate-spin {
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gray-100 flex items-center justify-center p-4 font-sans">
+    <div class="bg-white p-8 rounded-lg shadow-xl w-full max-w-3xl">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">Generador de Capítulos de Autobiografía</h1>
+
+        <div class="mb-6">
+            <label for="chapterSelect" class="block text-gray-700 text-lg font-semibold mb-2">
+                Selecciona un Capítulo:
+            </label>
+            <select id="chapterSelect" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-800 text-base">
+                <option value="">-- Elige una etapa de tu vida --</option>
+                <option value="infancia">Infancia</option>
+                <option value="adolescencia">Adolescencia</option>
+                <option value="juventud">Juventud y primeros años de adultez</option>
+                <option value="vida-adulta">Vida adulta y carrera</option>
+                <option value="vejez">Vejez y reflexiones</option>
+            </select>
+        </div>
+
+        <div id="guidanceContainer" class="mb-6 p-4 bg-blue-50 border-l-4 border-blue-500 text-blue-800 hidden">
+            <p class="font-semibold mb-2">Sugerencias para este capítulo:</p>
+            <ul id="guidanceList" class="list-disc list-inside"></ul>
+        </div>
+
+        <div class="mb-6">
+            <label for="thoughts" class="block text-gray-700 text-lg font-semibold mb-2">
+                Tus Pensamientos y Notas:
+            </label>
+            <textarea
+                id="thoughts"
+                class="w-full p-4 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-800 text-base"
+                rows="8"
+                placeholder="Escribe aquí tus recuerdos o usa el botón de grabar..."
+            ></textarea>
+        </div>
+
+        <button
+            id="toggleRecordingBtn"
+            class="w-full py-3 px-6 rounded-lg text-white font-semibold text-lg transition duration-300 ease-in-out mb-4 bg-green-500 hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
+        >
+            <div class="flex items-center justify-center">
+                <svg class="h-5 w-5 mr-2" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+                    <path fill-rule="evenodd" d="M7 4a3 3 0 00-3 3v4a5 5 0 0010 0V7a3 3 0 00-3-3H7zm2 14v-2h2v2h-2z" clip-rule="evenodd"></path>
+                </svg>
+                Grabar Pensamientos
+            </div>
+        </button>
+
+        <div id="speechRecognitionError" class="mt-2 p-3 bg-yellow-100 border border-yellow-400 text-yellow-700 rounded-lg text-center hidden"></div>
+
+        <button
+            id="generateChapterBtn"
+            class="w-full py-3 px-6 rounded-lg text-white font-semibold text-lg transition duration-300 ease-in-out mt-4 bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+        >
+            <div class="flex items-center justify-center">
+                Generar Título y Capítulo
+            </div>
+        </button>
+
+        <div id="apiError" class="mt-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded-lg text-center hidden"></div>
+
+        <div id="chapterOutput" class="mt-8 p-6 bg-gray-50 rounded-lg border border-gray-200 shadow-md hidden">
+            <h2 class="text-2xl font-bold text-gray-800 mb-4">
+                Título del Capítulo: <span id="chapterTitle" class="text-blue-600"></span>
+            </h2>
+            <div id="chapterContent" class="text-gray-700 leading-relaxed whitespace-pre-wrap mb-4"></div>
+            <button
+                id="downloadWordBtn"
+                class="py-2 px-4 rounded-lg text-white font-semibold transition duration-300 ease-in-out bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
+            >
+                <div class="flex items-center justify-center">
+                    <svg class="h-5 w-5 mr-2" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+                        <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"></path>
+                    </svg>
+                    Descargar como Word
+                </div>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const chapterSelect = document.getElementById('chapterSelect');
+        const guidanceContainer = document.getElementById('guidanceContainer');
+        const guidanceList = document.getElementById('guidanceList');
+        const thoughtsTextarea = document.getElementById('thoughts');
+        const toggleRecordingBtn = document.getElementById('toggleRecordingBtn');
+        const generateChapterBtn = document.getElementById('generateChapterBtn');
+        const speechRecognitionErrorDiv = document.getElementById('speechRecognitionError');
+        const apiErrorDiv = document.getElementById('apiError');
+        const chapterOutputDiv = document.getElementById('chapterOutput');
+        const chapterTitleSpan = document.getElementById('chapterTitle');
+        const chapterContentDiv = document.getElementById('chapterContent');
+        const downloadWordBtn = document.getElementById('downloadWordBtn');
+
+        let isRecording = false;
+        let recognition = null;
+        let currentTranscript = '';
+        let currentChapterData = { title: '', content: '' };
+
+        const chapterPrompts = {
+            'infancia': [
+                "Describe tu lugar de nacimiento y las primeras impresiones que tienes de él.",
+                "¿Quiénes eran tus padres y qué recuerdos tienes de su relación contigo?",
+                "Narra un momento memorable, ya sea feliz o difícil, de tus primeros años.",
+                "Habla sobre tus primeras amistades y juegos.",
+                "Describe un evento que te hizo sentir 'visto' o comprendido por primera vez."
+            ],
+            'adolescencia': [
+                "Reflexiona sobre cómo te definías durante la adolescencia.",
+                "Describe una amistad que marcó una época en tu vida.",
+                "Habla sobre tus primeras experiencias amorosas o desamores.",
+                "¿Qué reglas desafiaste o qué errores cometiste y qué aprendiste de ellos?",
+                "¿Cómo te veías a ti mismo y cómo crees que te veían los demás?"
+            ],
+            'juventud': [
+                "¿Qué decisiones importantes tomaste que cambiaron el curso de tu vida?",
+                "Narra tu experiencia en la universidad, el servicio militar, o tus primeros trabajos.",
+                "Describe una época en la que te sentiste perdido o tuviste que 'empezar de cero'.",
+                "Habla sobre tus primeras experiencias con la independencia y la madurez."
+            ],
+            'vida-adulta': [
+                "Describe tus logros más significativos en tu carrera o vida personal.",
+                "¿Cómo cambió tu definición de 'éxito' con el tiempo?",
+                "Reflexiona sobre las relaciones que se profundizaron o se desmoronaron.",
+                "¿Qué patrones has logrado dejar atrás o qué has perdonado en ti mismo?",
+                "Describe un punto de inflexión inesperado en esta etapa de tu vida."
+            ],
+            'vejez': [
+                "¿Qué sabes ahora que te hubiera gustado saber antes?",
+                "Habla sobre los momentos de paz y tranquilidad que te costó mucho alcanzar.",
+                "Reflexiona sobre tu sentido del tiempo y cómo ha cambiado con la edad.",
+                "Describe el legado que esperas dejar, tanto a nivel personal como profesional.",
+                "¿Qué creencias o valores han perdurado a lo largo de tu vida?"
+            ]
+        };
+
+        // Function to show error messages
+        function showError(element, message) {
+            element.textContent = message;
+            element.classList.remove('hidden');
+        }
+
+        // Function to hide error messages
+        function hideError(element) {
+            element.classList.add('hidden');
+            element.textContent = '';
+        }
+
+        // Function to update recording button UI
+        function updateRecordingButton() {
+            if (isRecording) {
+                toggleRecordingBtn.classList.remove('bg-green-500', 'hover:bg-green-600', 'focus:ring-green-500');
+                toggleRecordingBtn.classList.add('bg-red-500', 'hover:bg-red-600', 'focus:ring-red-500');
+                toggleRecordingBtn.innerHTML = `
+                    <div class="flex items-center justify-center">
+                        <svg class="h-5 w-5 mr-2" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"></path>
+                        </svg>
+                        Grabando... Haz clic para detener
+                    </div>
+                `;
+            } else {
+                toggleRecordingBtn.classList.remove('bg-red-500', 'hover:bg-red-600', 'focus:ring-red-500');
+                toggleRecordingBtn.classList.add('bg-green-500', 'hover:bg-green-600', 'focus:ring-green-500');
+                toggleRecordingBtn.innerHTML = `
+                    <div class="flex items-center justify-center">
+                        <svg class="h-5 w-5 mr-2" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+                            <path fill-rule="evenodd" d="M7 4a3 3 0 00-3 3v4a5 5 0 0010 0V7a3 3 0 00-3-3H7zm2 14v-2h2v2h-2z" clip-rule="evenodd"></path>
+                        </svg>
+                        Grabar Pensamientos
+                    </div>
+                `;
+            }
+        }
+
+        // Initialize SpeechRecognition
+        if ('webkitSpeechRecognition' in window) {
+            recognition = new window.webkitSpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = 'es-ES';
+
+            recognition.onresult = (event) => {
+                console.log("Evento 'onresult' disparado.");
+                let interimTranscript = '';
+                let finalTranscript = '';
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        finalTranscript += transcript;
+                    } else {
+                        interimTranscript += transcript;
+                    }
+                }
+                currentTranscript = finalTranscript;
+                thoughtsTextarea.value = currentTranscript + interimTranscript;
+                console.log(`Transcripción en tiempo real: ${thoughtsTextarea.value}`);
+            };
+
+            recognition.onerror = (event) => {
+                console.error('Speech recognition error:', event.error);
+                if (event.error === 'not-allowed') {
+                    showError(speechRecognitionErrorDiv, 'Permiso de micrófono denegado. Por favor, habilita el micrófono en la configuración de tu navegador.');
+                } else if (event.error === 'no-speech') {
+                    showError(speechRecognitionErrorDiv, 'No se detectó voz. Inténtalo de nuevo.');
+                } else {
+                    showError(speechRecognitionErrorDiv, `Error de reconocimiento de voz: ${event.error}`);
+                }
+                isRecording = false;
+                updateRecordingButton();
+                currentTranscript = '';
+            };
+
+            recognition.onend = () => {
+                console.log("Evento 'onend' disparado.");
+                if (isRecording) {
+                    isRecording = false;
+                }
+                // Asegurar que el texto final se copia antes de cualquier otra acción
+                thoughtsTextarea.value = currentTranscript;
+                currentTranscript = '';
+                updateRecordingButton();
+                console.log(`Valor final del textarea después de onend: "${thoughtsTextarea.value}"`);
+            };
+        } else {
+            showError(speechRecognitionErrorDiv, 'Tu navegador no soporta el reconocimiento de voz. Por favor, usa Chrome.');
+            toggleRecordingBtn.disabled = true;
+        }
+
+        // Function to generate Word document
+        function generateWordDocument(title, content) {
+            const { Document, Paragraph, HeadingLevel, AlignmentType } = docx;
+
+            const doc = new Document({
+                sections: [{
+                    properties: {},
+                    children: [
+                        new Paragraph({
+                            text: title,
+                            heading: HeadingLevel.HEADING_1,
+                            alignment: AlignmentType.CENTER,
+                            spacing: { after: 400 }
+                        }),
+                        new Paragraph({
+                            text: content,
+                            alignment: AlignmentType.JUSTIFIED
+                        })
+                    ]
+                }]
+            });
+
+            return doc;
+        }
+
+        // Function to download Word document
+        function downloadWordDocument(doc, fileName) {
+            const { Packer } = docx;
+            
+            Packer.toBlob(doc).then(blob => {
+                saveAs(blob, fileName);
+                console.log("Documento Word creado y descargado");
+            });
+        }
+
+        // Event listener for chapter selection
+        chapterSelect.addEventListener('change', () => {
+            const selectedChapter = chapterSelect.value;
+            guidanceList.innerHTML = ''; // Clear previous prompts
+            if (selectedChapter && chapterPrompts[selectedChapter]) {
+                guidanceContainer.classList.remove('hidden');
+                chapterPrompts[selectedChapter].forEach(prompt => {
+                    const li = document.createElement('li');
+                    li.textContent = prompt;
+                    guidanceList.appendChild(li);
+                });
+            } else {
+                guidanceContainer.classList.add('hidden');
+            }
+        });
+
+        // Toggle recording functionality
+        toggleRecordingBtn.addEventListener('click', () => {
+            console.log("Botón 'Grabar Pensamientos' clicado.");
+            if (recognition) {
+                if (isRecording) {
+                    console.log("Grabación en curso. Deteniendo...");
+                    recognition.stop();
+                    isRecording = false;
+                    hideError(speechRecognitionErrorDiv);
+                } else {
+                    console.log("Iniciando grabación...");
+                    hideError(speechRecognitionErrorDiv);
+                    try {
+                        currentTranscript = '';
+                        thoughtsTextarea.value = '';
+                        recognition.start();
+                        isRecording = true;
+                    } catch (e) {
+                        console.error("Error starting speech recognition:", e);
+                        showError(speechRecognitionErrorDiv, 'No se pudo iniciar la grabación. Asegúrate de que el micrófono esté disponible.');
+                        isRecording = false;
+                    }
+                }
+                updateRecordingButton();
+            }
+        });
+
+        // Generate chapter functionality
+        generateChapterBtn.addEventListener('click', async () => {
+            console.log("Botón 'Generar' clicado.");
+            if (isRecording && recognition) {
+                console.log("Grabación activa. Deteniendo y esperando la transcripción final...");
+                recognition.stop();
+                isRecording = false;
+                showError(speechRecognitionErrorDiv, 'Grabación detenida automáticamente para generar el capítulo.');
+                updateRecordingButton();
+                // Esperar un breve momento para que onend se complete
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+
+            hideError(apiErrorDiv);
+            chapterOutputDiv.classList.add('hidden');
+            chapterTitleSpan.textContent = '';
+            chapterContentDiv.textContent = '';
+
+            const thoughts = thoughtsTextarea.value.trim();
+            console.log(`Valor del textarea en el momento de la generación: "${thoughts}"`);
+            
+            const chapter = chapterSelect.value;
+            if (!thoughts || !chapter) {
+                console.log("Error de validación: El campo de pensamientos o el capítulo están vacíos.");
+                showError(apiErrorDiv, 'Por favor, selecciona un capítulo y escribe o graba tus pensamientos.');
+                return;
+            }
+            
+            console.log("Validación exitosa. Enviando a la API...");
+            
+            generateChapterBtn.disabled = true;
+            generateChapterBtn.innerHTML = `
+                <div class="flex items-center justify-center">
+                    <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Generando...
+                </div>
+            `;
+            generateChapterBtn.classList.add('bg-blue-300', 'cursor-not-allowed');
+            generateChapterBtn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+
+            try {
+                const prompt = `Basado en los siguientes pensamientos para un capítulo de una autobiografía, genera un título de capítulo conciso y un texto de capítulo detallado. El estilo de la narración debe ser similar al de Mario Vargas Llosa, usando una prosa sobria, concisa y entrelazando las descripciones con reflexiones internas y una visión a veces crítica y despojada de sentimentalismo. Incorpora múltiples perspectivas si es posible, o al menos un cambio de foco entre el narrador y su entorno, para capturar la complejidad de la realidad. El texto debe ser coherente, bien estructurado y tener al menos 3 párrafos.
+                Formato de salida:
+                Título: [Tu Título Aquí]
+                Contenido: [Tu Contenido del Capítulo Aquí]
+
+                Pensamientos:
+                ${thoughts}`;
+
+                let chatHistory = [];
+                chatHistory.push({ role: "user", parts: [{ text: prompt }] });
+
+                const payload = {
+                    contents: chatHistory,
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                "title": { "type": "STRING" },
+                                "content": { "type": "STRING" }
+                            },
+                            "propertyOrdering": ["title", "content"]
+                        }
+                    }
+                };
+
+                // ¡IMPORTANTE! Reemplaza "" con tu clave de API de Gemini.
+                // Visita https://aistudio.google.com/app/apikey para obtener una.
+                const apiKey = "AIzaSyD9VpyOJF_XCsZemrkiT_yLHa0F9PstqlA"; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                console.log("Respuesta de la API recibida.");
+                const result = await response.json();
+                console.log("JSON de la respuesta de la API:", result);
+
+                if (result.candidates && result.candidates.length > 0 &&
+                    result.candidates[0].content && result.candidates[0].content.parts &&
+                    result.candidates[0].content.parts.length > 0) {
+                    const jsonResponseText = result.candidates[0].content.parts[0].text;
+                    try {
+                        const parsedResult = JSON.parse(jsonResponseText);
+                        console.log("JSON de la respuesta analizado correctamente:", parsedResult);
+
+                        if (parsedResult && typeof parsedResult.title === 'string' && typeof parsedResult.content === 'string') {
+                            chapterTitleSpan.textContent = parsedResult.title;
+                            chapterContentDiv.textContent = parsedResult.content;
+                            chapterOutputDiv.classList.remove('hidden');
+                            
+                            // Guardar datos del capítulo para la descarga
+                            currentChapterData = {
+                                title: parsedResult.title,
+                                content: parsedResult.content
+                            };
+                        } else {
+                            console.error('El JSON analizado no contiene los campos esperados (título o contenido).');
+                            showError(apiErrorDiv, 'La respuesta del modelo no contiene el título o el contenido esperados. Inténtalo de nuevo.');
+                        }
+                    } catch (jsonParseError) {
+                        console.error('Error al analizar la respuesta JSON de la API:', jsonParseError, 'Texto sin procesar:', jsonResponseText);
+                        showError(apiErrorDiv, 'Error al procesar la respuesta del modelo (JSON inválido). Inténtalo de nuevo.');
+                    }
+                } else {
+                    console.error('Estructura de respuesta de la API inesperada:', result);
+                    showError(apiErrorDiv, 'La API no devolvió una respuesta válida. Inténtalo de nuevo.');
+                }
+            } catch (err) {
+                console.error('Error general generando capítulo:', err);
+                showError(apiErrorDiv, 'Ocurrió un error de red o inesperado al generar el capítulo. Por favor, inténtalo de nuevo.');
+            } finally {
+                generateChapterBtn.disabled = false;
+                generateChapterBtn.innerHTML = `
+                    <div class="flex items-center justify-center">
+                        Generar Título y Capítulo
+                    </div>
+                `;
+                generateChapterBtn.classList.remove('bg-blue-300', 'cursor-not-allowed');
+                generateChapterBtn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+            }
+        });
+
+        // Event listener for download Word button
+        downloadWordBtn.addEventListener('click', () => {
+            if (currentChapterData.title && currentChapterData.content) {
+                const doc = generateWordDocument(currentChapterData.title, currentChapterData.content);
+                const fileName = `${currentChapterData.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.docx`;
+                downloadWordDocument(doc, fileName);
+            } else {
+                showError(apiErrorDiv, 'No hay contenido para descargar. Genera un capítulo primero.');
+            }
+        });
+
+        thoughtsTextarea.addEventListener('input', () => {
+            currentTranscript = thoughtsTextarea.value;
+        });
+    </script>
+</body>
+</html>
